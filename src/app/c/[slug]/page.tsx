@@ -41,6 +41,8 @@ import { TrashIcon } from "@/components/icons";
 import { LiveUpdates } from "@/components/live-updates";
 import { Spreadsheet } from "@/components/spreadsheet";
 import { StreakFlame } from "@/components/streak";
+import { Countdown } from "@/components/countdown";
+import { FinalResults, type Highlight, type Place } from "@/components/final-results";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ k?: string; board?: string; feed?: string }> };
 
@@ -142,14 +144,76 @@ export default async function ChallengePage({ params, searchParams }: Props) {
   const enterable = teamsMode && group.status !== "finished" ? myTeams.filter((t) => t.owner_id === user?.id && !entered.has(t.id)) : [];
   const unit = c.unit;
 
-  const timeLine =
-    group.status === "upcoming"
-      ? `Starts in ${plural(diffDays(today, c.start_date), "day")}`
-      : group.status === "active" && c.end_date
-        ? `${plural(diffDays(today, c.end_date) + 1, "day")} left`
-        : group.status === "active"
-          ? "Ongoing"
-          : "Finished";
+  // ---------- Final results (once it's over) ----------
+  const finished = group.status === "finished";
+  const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0]}`;
+  const allTime = [...personal].sort((a, b) => b.stats.total - a.stats.total);
+  const people: Place[] = allTime
+    .filter((p) => p.stats.total > 0)
+    .map((p) => ({
+      key: p.user.id,
+      name: p.user.display_name,
+      href: `/u/${p.user.username}`,
+      user: p.user,
+      score: p.stats.total,
+      sub: shared && group.total ? `${fmtPct(p.stats.total / group.total)} of the total` : c.target && !battle ? fmtPct(p.stats.total / c.target) : undefined,
+    }));
+  let verdict = "No results";
+  let detail: React.ReactNode = "Nobody logged anything.";
+  let podiumTitle = "Podium";
+  let places: Place[] = people;
+  if (finished && battle && board_.length && board_[0].score > 0) {
+    verdict = `${board_[0].name} wins`;
+    detail =
+      board_.length > 1
+        ? `by ${fmtNum(board_[0].score - board_[1].score, average ? 1 : 0)} ${unit}${average ? " per member" : ""} over ${board_[1].name}`
+        : `with ${fmtNum(board_[0].score, average ? 1 : 0)} ${unit}`;
+    podiumTitle = teamsMode ? "Teams" : "Squads";
+    places = board_.map((sq) => ({
+      key: sq.id,
+      name: sq.name,
+      href: sq.team_slug ? `/t/${sq.team_slug}` : undefined,
+      slot: sq.slot,
+      team: !!sq.team_id,
+      score: sq.score,
+      sub: `${plural(sq.members.length, "member")}${average ? ` · ${fmtNum(sq.total)} total` : ""}`,
+    }));
+  } else if (finished && shared && c.target) {
+    verdict = group.reached ? "Goal hit" : "Fell short";
+    detail = `${fmtNum(group.total)} of ${fmtNum(c.target)} ${unit} together${group.reached && group.finishDay ? ` · reached on ${fmtDay(group.finishDay)}` : ""}`;
+    podiumTitle = "Top contributors";
+  } else if (finished && people.length) {
+    verdict = `${people[0].name} wins`;
+    const finishers = c.target ? personal.filter((p) => p.stats.total >= c.target!).length : 0;
+    detail = c.target
+      ? `${finishers} of ${members.length} hit ${fmtNum(c.target)} ${unit}`
+      : `with ${fmtNum(people[0].score)} ${unit}${people.length > 1 ? `, ${fmtNum(people[0].score - people[1].score)} ahead of ${people[1].name}` : ""}`;
+  }
+  const highlights: Highlight[] = [];
+  if (finished && entries.length) {
+    const nameOf = (id: number) => members.find((m) => m.id === id)?.display_name ?? "Someone";
+    const dayTotals = new Map<string, number>();
+    for (const e of entries) dayTotals.set(`${e.user_id}|${e.day}`, (dayTotals.get(`${e.user_id}|${e.day}`) ?? 0) + e.amount);
+    const [bdKey, bd] = [...dayTotals].sort((a, b) => b[1] - a[1])[0];
+    const [bdUser, bdDay] = bdKey.split("|");
+    highlights.push({ label: "Biggest day", value: fmtNum(bd), who: `${nameOf(Number(bdUser))} · ${fmtDay(bdDay)}` });
+    const bs = entries.reduce((a, e) => (e.amount > a.amount ? e : a));
+    highlights.push({ label: "Biggest set", value: fmtNum(bs.amount), who: nameOf(bs.user_id) });
+    const ls = [...personal].sort((a, b) => b.stats.longestStreak - a.stats.longestStreak)[0];
+    highlights.push({ label: "Longest streak", value: `${ls.stats.longestStreak}d`, who: ls.user.display_name });
+    const ad = [...personal].sort((a, b) => b.stats.activeDays - a.stats.activeDays)[0];
+    highlights.push({ label: "Most active days", value: fmtNum(ad.stats.activeDays), who: ad.user.display_name });
+  }
+  const myRank = mine ? allTime.findIndex((p) => p.user.id === mine.user.id) + 1 : 0;
+  const youLine =
+    finished && mine
+      ? battle && mySquad
+        ? `You logged ${fmtNum(mine.stats.total)} ${unit} for ${mySquad.name}, ${ordinal(board_.findIndex((s) => s.id === mySquad.id) + 1)} of ${board_.length}.`
+        : `You finished ${ordinal(myRank)} of ${members.length} with ${fmtNum(mine.stats.total)} ${unit}${c.target && !shared ? ` (${fmtPct(mine.stats.total / c.target)} of your goal)` : ""}.`
+      : null;
+
+  // The live countdown covers "starts in" / "time left", so only say it in words when there isn't one.
+  const timeLine = group.status === "finished" ? "Finished" : group.status === "active" && !c.end_date ? "Ongoing" : null;
 
   const goalLine = battle
     ? `${teamsMode ? "Team vs team" : "Squad battle"} · most ${unit}${average ? " per member" : ""} wins`
@@ -172,12 +236,18 @@ export default async function ChallengePage({ params, searchParams }: Props) {
           <div className="min-w-0">
             <h1 className="display text-5xl uppercase sm:text-6xl">{c.title}</h1>
             <p className="mt-2 text-muted">
-              <span className="font-semibold text-ink">{c.exercise}</span> · {goalLine} · {fmtRange(c.start_date, c.end_date)} · {timeLine}
+              <span className="font-semibold text-ink">{c.exercise}</span> · {goalLine} · {fmtRange(c.start_date, c.end_date)}
+              {timeLine && <> · {timeLine}</>}
             </p>
             {owner && (
               <p className="mt-1 text-xs text-faint">
                 Organized by <Link href={`/u/${owner.username}`} className="hover:text-ink">{owner.display_name}</Link>
               </p>
+            )}
+            {group.status !== "finished" && (group.status === "upcoming" || c.end_date) && (
+              <div className="mt-3">
+                <Countdown start={c.start_date} end={c.end_date} startsLater={group.status === "upcoming"} />
+              </div>
             )}
           </div>
           <div className="flex gap-2">
@@ -271,8 +341,32 @@ export default async function ChallengePage({ params, searchParams }: Props) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
-          {/* ---------- Status + log ---------- */}
-          {battle ? (
+          {/* ---------- Status + log (or final results once it's over) ---------- */}
+          {finished ? (
+            <div className="space-y-2">
+              <FinalResults
+                verdict={verdict}
+                detail={detail}
+                podiumTitle={podiumTitle}
+                places={places}
+                unit={unit}
+                decimals={battle && average ? 1 : 0}
+                you={youLine}
+                highlights={highlights}
+                ended={fmtDay(c.end_date!, { month: "long", day: "numeric", year: "numeric" })}
+              />
+              {isMember && (
+                <details className="px-1 text-xs text-muted">
+                  <summary className="cursor-pointer hover:text-ink">Forgot to log something before it ended?</summary>
+                  <div className="card mt-2 p-4">
+                    <p className="mb-3 text-sm">Anything you add here is counted on the final day, {fmtDay(c.end_date!)}.</p>
+                    <LogBox c={c} />
+                  </div>
+                </details>
+              )}
+            </div>
+          ) : (
+            battle ? (
             <section className="card overflow-hidden">
               <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line bg-surface-2/40 px-4 py-2.5">
                 <h2 className="display text-xl uppercase">Scoreboard</h2>
@@ -406,6 +500,7 @@ export default async function ChallengePage({ params, searchParams }: Props) {
                 </div>
               )}
             </section>
+          )
           )}
 
           {/* ---------- Standings ---------- */}
