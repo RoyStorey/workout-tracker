@@ -355,15 +355,6 @@ export default async function ChallengePage({ params, searchParams }: Props) {
                 highlights={highlights}
                 ended={fmtDay(c.end_date!, { month: "long", day: "numeric", year: "numeric" })}
               />
-              {isMember && (
-                <details className="px-1 text-xs text-muted">
-                  <summary className="cursor-pointer hover:text-ink">Forgot to log something before it ended?</summary>
-                  <div className="card mt-2 p-4">
-                    <p className="mb-3 text-sm">Anything you add here is counted on the final day, {fmtDay(c.end_date!)}.</p>
-                    <LogBox c={c} />
-                  </div>
-                </details>
-              )}
             </div>
           ) : (
             battle ? (
@@ -628,18 +619,18 @@ export default async function ChallengePage({ params, searchParams }: Props) {
           )}
 
           {myRecent.length > 0 && (
-            <Panel flush title="Your sets" actions={<span className="text-xs text-muted">Logged something wrong? Delete it here.</span>}>
+            <Panel flush title="Your sets" actions={<span className="text-xs text-muted">{finished ? "Locked: the challenge is over" : "Logged something wrong? Delete it here."}</span>}>
               <ul className="max-h-72 divide-y divide-line overflow-auto text-sm">
                 {myRecent.map((e) => (
                   <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-2">
                     <span className="tnum w-24 font-semibold">{fmtNum(e.amount)} {unit}</span>
                     <span className="min-w-0 flex-1 truncate text-muted">{e.note}</span>
                     <span className="text-xs text-faint">{fmtDay(e.day)}</span>
-                    <form action={deleteEntry.bind(null, e.id)}>
+                    {!finished && <form action={deleteEntry.bind(null, e.id)}>
                       <button className="rounded p-1.5 text-faint hover:bg-surface-2 hover:text-bad" aria-label={`Delete ${e.amount} ${unit} on ${e.day}`}>
                         <TrashIcon size={15} />
                       </button>
-                    </form>
+                    </form>}
                   </li>
                 ))}
               </ul>

@@ -355,6 +355,8 @@ export async function logEntry(challengeId: number, amount: number, dayStr: stri
   const latest = addDays(today, 1);
   if (dayStr > latest) return { ok: false, error: "Can't log sets in the future" };
   if (dayStr < c.start_date) return { ok: false, error: "That's before the challenge starts" };
+  // Once it's over, it's over: no late logs, even for days inside the challenge.
+  if (c.end_date && today > c.end_date) return { ok: false, error: "This challenge is over. Results are final." };
   if (c.end_date && dayStr > c.end_date) return { ok: false, error: "That's after the challenge ended" };
   const before = streaksFor([user.id], today).get(user.id)!.current;
   const res = db()
@@ -380,10 +382,11 @@ export async function logEntry(challengeId: number, amount: number, dayStr: stri
 export async function deleteEntry(entryId: number) {
   const user = await requireUser();
   const row = db()
-    .prepare("SELECT e.user_id, c.id, c.slug, c.owner_id FROM entries e JOIN challenges c ON c.id = e.challenge_id WHERE e.id = ?")
-    .get(entryId) as { user_id: number; id: number; slug: string; owner_id: number | null } | undefined;
+    .prepare("SELECT e.user_id, c.id, c.slug, c.owner_id, c.end_date FROM entries e JOIN challenges c ON c.id = e.challenge_id WHERE e.id = ?")
+    .get(entryId) as { user_id: number; id: number; slug: string; owner_id: number | null; end_date: string | null } | undefined;
   if (!row) return;
   if (row.user_id !== user.id && row.owner_id !== user.id) throw new Error("Not your set");
+  if (row.end_date && (await getToday()) > row.end_date) throw new Error("This challenge is over, so its sets are locked");
   db().prepare("DELETE FROM entries WHERE id = ?").run(entryId);
   notifyChallenge(row.id);
   revalidatePath(`/c/${row.slug}`);
