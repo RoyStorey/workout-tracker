@@ -110,3 +110,10 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
   await destroySession();
   redirect("/");
 }
+
+/** Opt in or out of seeing challenges that aren't family-friendly. */
+export async function updateContentPrefs(form: FormData) {
+  const user = await requireUser();
+  db().prepare("UPDATE users SET show_mature = ? WHERE id = ?").run(form.get("show_mature") === "on" ? 1 : 0, user.id);
+  revalidatePath("/", "layout");
+}

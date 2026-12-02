@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { getCurrentUser, getToday } from "@/lib/auth";
 import {
   canViewChallenge,
+  matureBlocked,
   challengeEntries,
   challengeTimeline,
   type TimelineFilter,
@@ -69,6 +70,7 @@ export default async function ChallengePage({ params, searchParams }: Props) {
     }
   }
   const user = await getCurrentUser();
+  if (c && matureBlocked(c, user?.id)) return <MatureGate loggedIn={!!user} />;
   if (!c || !canViewChallenge(c, user?.id, k)) notFound();
   const feedFilter: TimelineFilter = feedParam === "chat" || feedParam === "sets" ? feedParam : "all";
 
@@ -86,6 +88,8 @@ export default async function ChallengePage({ params, searchParams }: Props) {
   const me = user ? members.find((m) => m.id === user.id) : undefined;
   const isMember = !!me;
   const isOwner = !!user && c.owner_id === user.id;
+  // Admins get the organizer's tools on every challenge.
+  const canManage = isOwner || !!user?.is_admin;
   const memberCount = Math.max(1, members.length);
   const groupTarget = c.target ? (shared ? c.target : c.target * memberCount) : null;
   const group = computeStats(entries, c, groupTarget, today);
@@ -230,6 +234,7 @@ export default async function ChallengePage({ params, searchParams }: Props) {
           <StatusTag status={group.status} reached={!battle && !!groupTarget && group.reached} />
           {battle && <span className="tag">{teamsMode ? "Team vs team" : "Squad battle"}</span>}
           {c.visibility === "private" && <span className="tag">Private</span>}
+          {!c.family_friendly && <span className="tag border-bad/40 text-bad">Mature</span>}
           {team && <Link href={`/t/${team.slug}`} className="tag hover:border-ink hover:text-ink">{team.name}</Link>}
         </div>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
@@ -251,8 +256,8 @@ export default async function ChallengePage({ params, searchParams }: Props) {
             )}
           </div>
           <div className="flex gap-2">
-            {(isMember || isOwner) && <CopyLink path={invitePath} label={c.visibility === "private" ? "Invite" : "Share"} />}
-            {isOwner && <Link href={`/c/${c.slug}/edit`} className="btn-ghost">Edit</Link>}
+            {(isMember || canManage) && <CopyLink path={invitePath} label={c.visibility === "private" ? "Invite" : "Share"} />}
+            {canManage && <Link href={`/c/${c.slug}/edit`} className="btn-ghost">Edit</Link>}
           </div>
         </div>
         {c.description && <p className="mt-4 max-w-2xl whitespace-pre-line text-sm text-muted">{c.description}</p>}
@@ -329,7 +334,7 @@ export default async function ChallengePage({ params, searchParams }: Props) {
               </form>
             ))}
           </div>
-          {user && (c.open_squads || isOwner) && squads.length < 8 && (
+          {user && (c.open_squads || canManage) && squads.length < 8 && (
             <form action={createSquad.bind(null, c.id, k ?? null)} className="mt-3 flex gap-2">
               <input name="name" className="input h-10 text-sm" placeholder="Or start a new squad" maxLength={30} required />
               <input type="hidden" name="join" value="on" />
@@ -383,7 +388,7 @@ export default async function ChallengePage({ params, searchParams }: Props) {
                               {plural(s.members.length, "member")}
                               {group.status === "active" && <> · {fmtNum(s.todayTotal)} today</>}
                               {average && <> · {fmtNum(s.total)} total</>}
-                              {teamsMode && s.entries.length === 0 && (s.team_owner === user?.id || isOwner) && (
+                              {teamsMode && s.entries.length === 0 && (s.team_owner === user?.id || canManage) && (
                                 <>
                                   {" · "}
                                   <ConfirmButton action={withdrawTeam.bind(null, c.id, s.id)} message={`Withdraw ${s.name}? Its members will be taken out of this challenge.`} className="inline underline underline-offset-2 hover:text-bad">
@@ -648,7 +653,7 @@ export default async function ChallengePage({ params, searchParams }: Props) {
             filterHref={(f) => pageHref({ feed: f === "all" ? undefined : f })}
             viewer={user ? { id: user.id, display_name: user.display_name } : undefined}
             canTalk={isMember || isOwner}
-            isOrganizer={isOwner}
+            isOrganizer={canManage}
             joinHint={user ? "Join the challenge to chat and react." : "Log in and join to chat and react."}
             streaks={Object.fromEntries([...streakMap].map(([id, st]) => [id, st.current]))}
           />
@@ -665,8 +670,8 @@ export default async function ChallengePage({ params, searchParams }: Props) {
             </Panel>
           )}
 
-          {isOwner && (
-            <Panel flush title="Organizer">
+          {canManage && (
+            <Panel flush title={isOwner ? "Organizer" : "Organizer (admin)"}>
               <div className="divide-y divide-line">
                 <div className="flex flex-wrap gap-2 p-4">
                   <Link href={`/c/${c.slug}/edit`} className="btn-ghost h-9 flex-1 text-xs">Edit challenge</Link>
@@ -772,6 +777,23 @@ function NumbersGrid({ s, unit }: { s: Stats; unit: string }) {
           <Stat label={label} value={value} sub={sub} />
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Shown instead of a challenge that isn't family-friendly, to people who haven't opted in. */
+function MatureGate({ loggedIn }: { loggedIn: boolean }) {
+  return (
+    <div className="mx-auto max-w-md py-16 text-center">
+      <span className="tag border-bad/40 text-bad">Mature</span>
+      <h1 className="display mt-4 text-4xl uppercase">Not family-friendly</h1>
+      <p className="mt-3 text-sm text-muted">
+        This challenge is marked as not family-friendly.{" "}
+        {loggedIn ? "To see it, turn on “Show challenges that aren't family-friendly” in your settings." : "Log in and turn on mature challenges in your settings to see it."}
+      </p>
+      <Link href={loggedIn ? "/settings#content" : "/login"} className="btn-primary mt-6">
+        {loggedIn ? "Open settings" : "Log in"}
+      </Link>
     </div>
   );
 }

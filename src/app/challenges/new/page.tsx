@@ -14,7 +14,7 @@ export default async function NewChallengePage({ searchParams }: { searchParams:
     <div className="mx-auto max-w-3xl">
       <h1 className="display text-5xl uppercase">New challenge</h1>
       <p className="mb-10 mt-2 text-muted">One exercise per challenge. Want pushups and squats? Make two.</p>
-      <ChallengeForm teams={teams} today={today} initial={preTeam ? { team_id: String(preTeam.id), visibility: "private" } : undefined} />
+      <ChallengeForm teams={teams} today={today} canMature={!!(user.show_mature || user.is_admin)} initial={preTeam ? { team_id: String(preTeam.id), visibility: "private" } : undefined} />
     </div>
   );
 }

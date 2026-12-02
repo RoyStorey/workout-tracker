@@ -38,7 +38,7 @@ export async function deleteMessage(messageId: number) {
   const m = db()
     .prepare("SELECT m.user_id, c.id, c.slug, c.owner_id FROM messages m JOIN challenges c ON c.id = m.challenge_id WHERE m.id = ?")
     .get(messageId) as { user_id: number; id: number; slug: string; owner_id: number | null } | undefined;
-  if (!m || (m.user_id !== user.id && m.owner_id !== user.id)) return;
+  if (!m || (m.user_id !== user.id && m.owner_id !== user.id && !user.is_admin)) return;
   db().prepare("DELETE FROM messages WHERE id = ?").run(messageId);
   notifyChallenge(m.id);
   revalidatePath(`/c/${m.slug}`);

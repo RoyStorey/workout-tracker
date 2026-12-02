@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { getToday } from "@/lib/auth";
-import { publicChallenges, publicTeams, siteStats } from "@/lib/queries";
+import { getCurrentUser, getToday } from "@/lib/auth";
+import { familyFilter, publicChallenges, publicTeams, siteStats } from "@/lib/queries";
 import { challengeStatus, type Status } from "@/lib/stats";
 import { cx, fmtCompact, plural } from "@/lib/format";
 import { ChallengeCardView } from "@/components/challenge-card";
@@ -19,8 +19,9 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
   const { tab, q } = await searchParams;
   const status: Status = tab === "upcoming" || tab === "finished" ? tab : "active";
   const today = await getToday();
+  const viewer = await getCurrentUser();
   const query = (q ?? "").trim().toLowerCase();
-  const all = publicChallenges(500).filter(
+  const all = familyFilter(publicChallenges(500), viewer?.id).filter(
     (c) => !query || c.title.toLowerCase().includes(query) || c.exercise.toLowerCase().includes(query),
   );
   const list = all.filter((c) => challengeStatus(c, today) === status).sort((a, b) => b.member_count - a.member_count);

@@ -19,6 +19,7 @@ export type User = {
   created_at: number;
   is_admin: number;
   must_change_password: number;
+  show_mature: number;
 };
 
 // ---------- passwords ----------
@@ -77,7 +78,7 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   const id = hashToken(token);
   const row = db()
     .prepare(
-      `SELECT s.expires_at, u.id, u.username, u.display_name, u.color, u.bio, u.created_at, u.is_admin, u.must_change_password
+      `SELECT s.expires_at, u.id, u.username, u.display_name, u.color, u.bio, u.created_at, u.is_admin, u.must_change_password, u.show_mature
        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
     )
     .get(id) as (User & { expires_at: number }) | undefined;

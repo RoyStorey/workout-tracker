@@ -199,6 +199,7 @@ const CHALLENGES = [
   { title: "Squadron Pushup Battle", exercise: "Pushups", unit: "reps", goal: "shared", target: null, start: -12, end: 18, vis: "public", members: 18, quick: "10,20,25,50", inc: 1, setRange: [15, 50], battle: { scoring: "average", squads: ["Alpha", "Bravo", "Charlie", "Delta"] } },
   { title: "Office Plank Wars", exercise: "Plank", unit: "minutes", goal: "shared", target: null, start: -7, end: 14, vis: "private", team: "Office Warriors", quick: "1,2,3", inc: 0.5, setRange: [1, 4], battle: { scoring: "total", squads: ["Sales", "Engineering"] } },
   { title: "Inter-Team Pushup League", exercise: "Pushups", unit: "reps", goal: "shared", target: null, start: -9, end: 21, vis: "public", quick: "10,20,25,50", inc: 1, setRange: [15, 50], league: { scoring: "average", teams: ["Garage Gym Crew", "Office Warriors", "Run Club 5:30am", "Night Owls"] } },
+  { title: "Swear Jar Burpees", exercise: "Burpees", unit: "reps", goal: "individual", target: 1500, start: -8, end: 22, vis: "public", members: 6, quick: "10,20,30", inc: 1, setRange: [10, 40], mature: true },
   { title: "Holiday Mile-a-Day", exercise: "Running", unit: "miles", goal: "shared", target: 250, start: 12, end: 42, vis: "public", team: "Run Club 5:30am", quick: "1,2,3", inc: 0.1, setRange: [1, 4] },
 ];
 const JOIN_TITLES = new Set(["Squadron Pushup Battle", "November Pushup Mission", "Squad 25K Squats", "Pull-up Showdown", "Plank-a-thon", "October Pushup Classic"]);
@@ -237,12 +238,12 @@ const made = tx(() =>
     const res = db
       .prepare(
         `INSERT INTO challenges (slug, title, description, exercise, unit, goal_type, target, start_date, end_date,
-           visibility, invite_code, owner_id, team_id, quick_adds, created_at, kind, scoring)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           visibility, invite_code, owner_id, team_id, quick_adds, created_at, kind, scoring, family_friendly)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         crypto.randomBytes(4).toString("hex"), c.title, "", c.exercise, c.unit, c.goal, c.target, start, end,
-        c.vis, code(), owner.id, teamId, c.quick, dayAtTime(start, 8) - 3 * DAY, c.battle ? "battle" : c.league ? "teams" : "standard", c.battle?.scoring ?? c.league?.scoring ?? "total",
+        c.vis, code(), owner.id, teamId, c.quick, dayAtTime(start, 8) - 3 * DAY, c.battle ? "battle" : c.league ? "teams" : "standard", c.battle?.scoring ?? c.league?.scoring ?? "total", c.mature ? 0 : 1,
       );
     const cid = Number(res.lastInsertRowid);
     const squadIds = (c.battle?.squads ?? []).map((name, slot) =>

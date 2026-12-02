@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { getToday, requireAdmin } from "@/lib/auth";
+import { ChallengesTab } from "./challenges-tab";
 import { db } from "@/lib/db";
 import { timeAgo } from "@/lib/dates";
 import { cx, fmtCompact, fmtNum } from "@/lib/format";
@@ -28,9 +29,15 @@ type Row = {
   last_seen: number | null;
 };
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; role?: string }> }) {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; page?: string; role?: string; tab?: string; filter?: string }>;
+}) {
   const admin = await requireAdmin();
-  const { q = "", page = "1", role } = await searchParams;
+  const { q = "", page = "1", role, tab, filter } = await searchParams;
+  const onChallenges = tab === "challenges";
+  const today = await getToday();
   const d = db();
   const pageNo = Math.max(1, Number(page) || 1);
   const like = `%${q.trim()}%`;
@@ -67,7 +74,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   }[];
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const href = (extra: Record<string, string | undefined>) => {
-    const qs = new URLSearchParams(Object.entries({ q: q || undefined, role, ...extra }).filter(([, v]) => v) as [string, string][]).toString();
+    const qs = new URLSearchParams(
+      Object.entries({ tab: onChallenges ? "challenges" : undefined, q: q || undefined, role, filter, ...extra }).filter(([, v]) => v) as [string, string][],
+    ).toString();
     return `/admin${qs ? `?${qs}` : ""}`;
   };
   const lastActive = (r: Row) => Math.max(r.last_set ?? 0, r.last_seen ?? 0) || null;
@@ -101,6 +110,24 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
+      <nav className="flex gap-6 border-b border-line" aria-label="Admin sections">
+        {([
+          [false, "People", "/admin"],
+          [true, "Challenges", "/admin?tab=challenges"],
+        ] as const).map(([isCh, label, to]) => (
+          <Link
+            key={label}
+            href={to}
+            className={cx("-mb-px border-b-2 py-2 text-sm font-semibold", onChallenges === isCh ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink")}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {onChallenges ? (
+        <ChallengesTab q={q} filter={filter} pageNo={pageNo} today={today} href={href} />
+      ) : (
       <Panel
         flush
         title="People"
@@ -165,6 +192,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   </div>
                 </dl>
                 <div className="flex w-full shrink-0 flex-wrap items-start justify-end gap-2 sm:w-auto">
+                  <Link href={`/admin/users/${r.id}`} className="btn-ghost h-8 px-3 text-xs">
+                    Edit
+                  </Link>
                   <AdminReset userId={r.id} username={r.username} />
                   <details className="relative">
                     <summary className="btn-ghost h-8 cursor-pointer list-none px-2.5 text-xs [&::-webkit-details-marker]:hidden" aria-label={`More actions for ${r.username}`}>
@@ -216,6 +246,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           )}
         </div>
       </Panel>
+      )}
 
       <Panel flush title="Admin log" actions={<span className="text-xs text-muted">Last 25 actions</span>}>
         {logRows.length ? (
@@ -224,7 +255,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <li key={i} className="flex justify-between gap-3 px-4 py-2.5">
                 <span>
                   <b>@{l.admin_name}</b> <span className="text-muted">{l.action}</span>
-                  {l.target_name && <b> @{l.target_name}</b>}
+                  {l.target_name && <b> {l.target_name.startsWith("“") ? l.target_name : `@${l.target_name}`}</b>}
                 </span>
                 <span className="shrink-0 text-xs text-faint">{timeAgo(l.created_at)}</span>
               </li>

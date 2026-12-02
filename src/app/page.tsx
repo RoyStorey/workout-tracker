@@ -3,6 +3,7 @@ import { getCurrentUser, getTimeZone, getToday, type User } from "@/lib/auth";
 import {
   challengeSquads,
   challengesForUser,
+  familyFilter,
   crewIds,
   streaksFor,
   usersByIds,
@@ -37,7 +38,7 @@ const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n
 async function Dashboard({ user }: { user: User }) {
   const today = await getToday();
   const tz = await getTimeZone();
-  const mine = challengesForUser(user.id);
+  const mine = familyFilter(challengesForUser(user.id), user.id);
   const active = mine.filter((c) => challengeStatus(c, today) === "active");
   const upcoming = mine.filter((c) => challengeStatus(c, today) === "upcoming");
   const finished = mine.filter((c) => challengeStatus(c, today) === "finished");
@@ -322,7 +323,7 @@ async function Landing() {
   const today = await getToday();
   const stats = siteStats();
   const order = { active: 0, upcoming: 1, finished: 2 } as const;
-  const pub = publicChallenges(30)
+  const pub = familyFilter(publicChallenges(30), undefined)
     .filter((c) => challengeStatus(c, today) !== "finished")
     .sort((a, b) => order[challengeStatus(a, today)] - order[challengeStatus(b, today)] || b.member_count - a.member_count)
     .slice(0, 6);

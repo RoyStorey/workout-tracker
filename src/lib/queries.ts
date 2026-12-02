@@ -23,6 +23,7 @@ export type Challenge = {
   quick_adds: string;
   created_at: number;
   kind: "standard" | "battle" | "teams";
+  family_friendly: number;
   scoring: "total" | "average";
   open_squads: number;
 };
@@ -83,7 +84,27 @@ export function isTeamMember(teamId: number | null, userId: number | undefined) 
 }
 
 /** Public challenges are open to all; private ones need membership, team membership, or the invite key. */
+/** What a viewer is allowed to see: admins see everything; others opt in to mature content. */
+export function viewerFlags(userId: number | undefined) {
+  if (!userId) return { admin: false, mature: false };
+  const r = db().prepare("SELECT is_admin, show_mature FROM users WHERE id = ?").get(userId) as { is_admin: number; show_mature: number } | undefined;
+  return { admin: !!r?.is_admin, mature: !!(r?.show_mature || r?.is_admin) };
+}
+
+/** True when a challenge isn't family-friendly and this viewer hasn't opted in to see that. */
+export function matureBlocked(c: { family_friendly: number }, userId: number | undefined) {
+  return !c.family_friendly && !viewerFlags(userId).mature;
+}
+
+/** Drop challenges that aren't family-friendly unless the viewer has opted in. */
+export function familyFilter<T extends { family_friendly: number }>(list: T[], userId: number | undefined): T[] {
+  return viewerFlags(userId).mature ? list : list.filter((c) => c.family_friendly);
+}
+
 export function canViewChallenge(c: Challenge, userId: number | undefined, key?: string | null) {
+  const v = viewerFlags(userId);
+  if (!c.family_friendly && !v.mature) return false;
+  if (v.admin) return true;
   if (c.visibility === "public") return true;
   if (key && key === c.invite_code) return true;
   if (userId && c.owner_id === userId) return true;
@@ -287,9 +308,10 @@ export function friendsFeed(viewerId: number, limit = 20) {
          c.title AS challenge_title, c.slug AS challenge_slug, c.unit, c.exercise
        FROM entries e JOIN users u ON u.id = e.user_id JOIN challenges c ON c.id = e.challenge_id
        WHERE e.challenge_id IN (SELECT challenge_id FROM challenge_members WHERE user_id = ?)
+         AND (c.family_friendly = 1 OR ?)
        ORDER BY e.created_at DESC LIMIT ?`,
     )
-    .all(viewerId, limit) as FeedRow[];
+    .all(viewerId, viewerFlags(viewerId).mature ? 1 : 0, limit) as FeedRow[];
   return toFeed(rows);
 }
 

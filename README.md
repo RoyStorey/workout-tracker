@@ -17,6 +17,7 @@ Group fitness challenges with friends. Pick an exercise, set a goal and a timefr
 - **Countdown and final results**: a live days/hours/minutes/seconds countdown to the start or finish. When a challenge ends, its page switches to a final results card: winner, a podium (people, squads, or teams), your finish, and highlights such as biggest day, biggest set, longest streak and most active days.
 - **Real time**: when anyone logs, edits, joins, or gives kudos, every open page watching that challenge updates within a second, with no refresh. Uses Server-Sent Events; nothing extra to run.
 - **Day streaks**: log anything on consecutive days and a flame appears next to your name everywhere (standings, activity, profile, nav), with a glowing avatar ring. It climbs through tiers (Spark 3, On Fire 7, Blazing 14, Blue Flame 30, Plasma 60, Supernova 100, Eternal 365) with a full-screen celebration on each level-up, a "streak ends at midnight" warning, a Hot streaks board for your crew, and a trophy shelf of tiers you've reached. Miss a day and the flair disappears immediately.
+- **Family-friendly by default**: organizers can mark a challenge as not family-friendly (tagged Mature). Those challenges are hidden everywhere, and their direct links show a notice, unless the viewer has turned on "Show challenges that aren't family-friendly" in Settings. Only people who've opted in can create one, and admins always see everything.
 - **Conversation**: each challenge's Activity panel mixes chat with logged sets (filter to All, Chat, or Sets). React to messages and sets with 👍 🔥 💪 👏 😂; hover to see who reacted. Authors can delete their messages, and organizers can delete any.
 - **Social**: leaderboards (all-time, this week, today), badges, streaks.
 - **Profiles**: lifetime totals per exercise, an activity heatmap, and earned badges.
@@ -75,7 +76,8 @@ npm run admin -- remove <username>
 Admins get an **Admin** link in the account menu, which opens `/admin`. From there they can:
 
 - see site totals
-- search everyone
+- **People tab**: search everyone and edit anyone's username, display name, bio, avatar colour or content setting
+- **Challenges tab**: every challenge, including private and mature ones; filter by status, search, edit, change the organizer, mark family-friendly or not, or delete (admins also get the organizer's tools on every challenge page)
 - reset a password: auto-generate an easy one like `maple-tiger-4821` or type one; the person is signed out everywhere and prompted to pick their own
 - sign someone out everywhere
 - make or remove admins

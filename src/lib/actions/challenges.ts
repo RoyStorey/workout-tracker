@@ -30,6 +30,7 @@ const challengeSchema = z
     quick_adds: z.string(),
     scoring: z.enum(["total", "average"]),
     open_squads: z.boolean(),
+    family_friendly: z.boolean(),
     squads: z.array(z.object({ id: z.number().int().positive().nullable(), name: z.string().trim().min(1).max(30) })),
   })
   .refine((v) => !v.end_date || v.end_date >= v.start_date, { message: "End date must be on or after the start date" })
@@ -63,6 +64,7 @@ function parseChallengeForm(form: FormData) {
     quick_adds: (quick.length ? quick : [10, 25, 50]).join(","),
     scoring: form.get("scoring") === "average" ? "average" : "total",
     open_squads: form.get("open_squads") === "on",
+    family_friendly: form.get("mature") !== "on",
     squads:
       form.get("format") === "battle"
         ? form
@@ -72,6 +74,10 @@ function parseChallengeForm(form: FormData) {
         : [],
   });
 }
+
+/** Only people who've opted in to mature content (or admins) can mark a challenge not family-friendly. */
+const familyFlag = (v: { family_friendly: boolean }, user: { show_mature: number; is_admin: number }) =>
+  v.family_friendly || !(user.show_mature || user.is_admin) ? 1 : 0;
 
 type Parsed = Extract<ReturnType<typeof parseChallengeForm>, { success: true }>["data"];
 const goalType = (v: Parsed) => (v.format === "individual" ? "individual" : "shared");
@@ -120,12 +126,13 @@ export async function createChallenge(_: FormState, form: FormData): Promise<For
     const res = d
       .prepare(
         `INSERT INTO challenges (slug, title, description, exercise, unit, goal_type, target, start_date, end_date,
-           visibility, invite_code, owner_id, team_id, quick_adds, created_at, kind, scoring, open_squads)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           visibility, invite_code, owner_id, team_id, quick_adds, created_at, kind, scoring, open_squads, family_friendly)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         slug, v.title, v.description, v.exercise, v.unit, goalType(v), v.target, v.start_date, v.end_date,
         v.visibility, randomCode(10), user.id, v.team_id, v.quick_adds, now(), kind(v), v.scoring, v.open_squads ? 1 : 0,
+        familyFlag(v, user),
       );
     if (v.format === "battle") syncSquads(res.lastInsertRowid, v.squads);
     // In battles the organizer often referees, so they only join when they pick a squad / enter a team.
@@ -139,7 +146,7 @@ async function requireOwner(challengeId: number) {
   const user = await requireUser();
   const c = getChallengeById(challengeId);
   if (!c) throw new Error("Challenge not found");
-  if (c.owner_id !== user.id) throw new Error("Only the challenge owner can do that");
+  if (c.owner_id !== user.id && !user.is_admin) throw new Error("Only the organizer or an admin can do that");
   return { user, c };
 }
 
@@ -149,7 +156,7 @@ export async function updateChallenge(_: FormState, form: FormData): Promise<For
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const v = parsed.data;
   if (v.format !== formatOf(c)) return { error: "The challenge type can't be changed after it's created" };
-  if (v.team_id && v.team_id !== c.team_id && !isTeamMember(v.team_id, user.id)) return { error: "You're not on that team" };
+  if (v.team_id && v.team_id !== c.team_id && !user.is_admin && !isTeamMember(v.team_id, user.id)) return { error: "You're not on that team" };
   const outside = db()
     .prepare("SELECT COUNT(*) AS n FROM entries WHERE challenge_id = ? AND (day < ? OR (? IS NOT NULL AND day > ?))")
     .get(c.id, v.start_date, v.end_date, v.end_date) as { n: number };
@@ -158,10 +165,10 @@ export async function updateChallenge(_: FormState, form: FormData): Promise<For
   d.transaction(() => {
     d.prepare(
       `UPDATE challenges SET title=?, description=?, exercise=?, unit=?, goal_type=?, target=?, start_date=?, end_date=?,
-         visibility=?, team_id=?, quick_adds=?, kind=?, scoring=?, open_squads=? WHERE id=?`,
+         visibility=?, team_id=?, quick_adds=?, kind=?, scoring=?, open_squads=?, family_friendly=? WHERE id=?`,
     ).run(
       v.title, v.description, v.exercise, v.unit, goalType(v), v.target, v.start_date, v.end_date, v.visibility, v.team_id,
-      v.quick_adds, kind(v), v.scoring, v.open_squads ? 1 : 0, c.id,
+      v.quick_adds, kind(v), v.scoring, v.open_squads ? 1 : 0, familyFlag(v, user), c.id,
     );
     if (v.format === "battle") syncSquads(c.id, v.squads);
   })();
@@ -213,7 +220,7 @@ export async function createSquad(id: number, key: string | null, form: FormData
   const c = getChallengeById(id);
   if (!c || c.kind !== "battle") throw new Error("Squads can only be added to a squad battle");
   if (!canViewChallenge(c, user.id, key)) throw new Error("This challenge is invite-only");
-  if (c.owner_id !== user.id && !c.open_squads) throw new Error("Only the organizer can add squads");
+  if (c.owner_id !== user.id && !user.is_admin && !c.open_squads) throw new Error("Only the organizer can add squads");
   const name = String(form.get("name") ?? "").trim().slice(0, 30);
   if (!name) return;
   const d = db();
@@ -224,7 +231,7 @@ export async function createSquad(id: number, key: string | null, form: FormData
   let slot = 0;
   while (used.has(slot)) slot++;
   const res = d.prepare("INSERT INTO squads (challenge_id, name, slot, created_at) VALUES (?, ?, ?, ?)").run(c.id, name, slot, now());
-  if (c.owner_id !== user.id || form.get("join") === "on") {
+  if ((c.owner_id !== user.id && !user.is_admin) || form.get("join") === "on") {
     d.prepare(
       `INSERT INTO challenge_members (challenge_id, user_id, joined_at, squad_id) VALUES (?, ?, ?, ?)
        ON CONFLICT(challenge_id, user_id) DO UPDATE SET squad_id = excluded.squad_id`,
@@ -244,7 +251,7 @@ export async function setSquad(challengeId: number, userId: number, form: FormDa
     const t = db().prepare("SELECT team_id FROM squads WHERE id = ?").get(squadId) as { team_id: number | null } | undefined;
     if (!t || !isTeamMember(t.team_id, userId)) throw new Error("They can only compete for a team they're on");
   }
-  const isOwner = c.owner_id === user.id;
+  const isOwner = c.owner_id === user.id || !!user.is_admin;
   if (!isOwner) {
     if (userId !== user.id) throw new Error("Only the organizer can move other people");
     const logged = db().prepare("SELECT 1 FROM entries WHERE challenge_id = ? AND user_id = ? LIMIT 1").get(c.id, user.id);
@@ -322,7 +329,7 @@ export async function withdrawTeam(challengeId: number, squadId: number) {
     .prepare("SELECT s.id, t.owner_id FROM squads s JOIN teams t ON t.id = s.team_id WHERE s.id = ? AND s.challenge_id = ?")
     .get(squadId, c.id) as { id: number; owner_id: number | null } | undefined;
   if (!sq) return;
-  if (sq.owner_id !== user.id && c.owner_id !== user.id) throw new Error("Only the team leader or the organizer can withdraw a team");
+  if (sq.owner_id !== user.id && c.owner_id !== user.id && !user.is_admin) throw new Error("Only the team leader or the organizer can withdraw a team");
   const logged = db()
     .prepare("SELECT 1 FROM entries e JOIN challenge_members m ON m.challenge_id = e.challenge_id AND m.user_id = e.user_id WHERE e.challenge_id = ? AND m.squad_id = ? LIMIT 1")
     .get(c.id, sq.id);

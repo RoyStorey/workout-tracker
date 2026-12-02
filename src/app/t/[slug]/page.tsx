@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser, getToday } from "@/lib/auth";
-import { canViewTeam, challengesEnteredBy, streaksFor, getTeamBySlug, lifetimeTotals, teamChallenges, teamMembers } from "@/lib/queries";
+import { canViewTeam, challengesEnteredBy, familyFilter, streaksFor, getTeamBySlug, lifetimeTotals, teamChallenges, teamMembers } from "@/lib/queries";
 import { deleteTeam, joinTeam, leaveTeam, regenerateTeamInvite, removeTeamMember, transferTeam } from "@/lib/actions/teams";
 import { db } from "@/lib/db";
 import { addDays } from "@/lib/dates";
@@ -32,8 +32,8 @@ export default async function TeamPage({ params, searchParams }: Props) {
   const members = teamMembers(t.id);
   const isMember = !!user && members.some((m) => m.id === user.id);
   const isOwner = !!user && t.owner_id === user.id;
-  const hosted = teamChallenges(t.id).filter((c) => isMember || c.visibility === "public");
-  const competing = challengesEnteredBy(t.id).filter((c) => isMember || c.visibility === "public");
+  const hosted = familyFilter(teamChallenges(t.id), user?.id).filter((c) => isMember || c.visibility === "public");
+  const competing = familyFilter(challengesEnteredBy(t.id), user?.id).filter((c) => isMember || c.visibility === "public");
   const totals = lifetimeTotals("team", t.id);
 
   // Who's been busiest over the last 7 days (sets across team challenges)

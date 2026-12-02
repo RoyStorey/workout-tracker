@@ -173,6 +173,13 @@ export const MIGRATIONS = [
     created_at INTEGER NOT NULL
   );
   `,
+
+  // v8: family-friendly flag on challenges (on by default) and a per-person opt-in
+  // to see challenges that aren't family-friendly.
+  `
+  ALTER TABLE challenges ADD COLUMN family_friendly INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN show_mature INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /**

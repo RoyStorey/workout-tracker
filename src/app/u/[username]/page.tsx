@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser, getToday } from "@/lib/auth";
-import { activityByDay, entriesForChallenges, getUserByUsername, lifetimeTotals, streaksFor, teamsForUser, visibleChallengesOf } from "@/lib/queries";
+import { activityByDay, entriesForChallenges, familyFilter, getUserByUsername, lifetimeTotals, streaksFor, teamsForUser, visibleChallengesOf } from "@/lib/queries";
 import { addDays } from "@/lib/dates";
 import { badgesFor, challengeStatus, computeStats, type Badge } from "@/lib/stats";
 import { fmtCompact, fmtNum, plural } from "@/lib/format";
@@ -30,7 +30,7 @@ export default async function ProfilePage({ params }: Props) {
   const totals = lifetimeTotals("user", u.id);
   const heat = activityByDay(u.id, addDays(today, -7 * 27));
   const streak = streaksFor([u.id], today).get(u.id)!;
-  const challenges = visibleChallengesOf(u.id, viewer?.id);
+  const challenges = familyFilter(visibleChallengesOf(u.id, viewer?.id), viewer?.id);
   const teams = teamsForUser(u.id).filter((t) => t.visibility === "public" || isMe);
 
   // Badges and streaks across visible challenges

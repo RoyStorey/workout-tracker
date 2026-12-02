@@ -25,6 +25,7 @@ export type ChallengeValues = {
   scoring: "total" | "average";
   open_squads: boolean;
   squads: { id: number | null; name: string }[];
+  mature: boolean;
 };
 
 const UNITS = ["reps", "minutes", "seconds", "miles", "km", "meters", "steps", "floors", "laps", "lbs", "kg", "calories", "sessions"];
@@ -55,7 +56,18 @@ const TEMPLATES: { label: string; v: (today: string) => Partial<ChallengeValues>
 let keySeq = 1;
 const toRows = (s: { id: number | null; name: string }[]): SquadRow[] => s.map((q) => ({ ...q, key: keySeq++ }));
 
-export function ChallengeForm({ initial, teams, today }: { initial?: Partial<ChallengeValues>; teams: { id: number; name: string }[]; today: string }) {
+export function ChallengeForm({
+  initial,
+  teams,
+  today,
+  canMature,
+}: {
+  initial?: Partial<ChallengeValues>;
+  teams: { id: number; name: string }[];
+  today: string;
+  /** Opted in to mature content (or an admin): allowed to mark a challenge not family-friendly. */
+  canMature: boolean;
+}) {
   const editing = !!initial?.id;
   const [state, action] = useActionState(editing ? updateChallenge : createChallenge, undefined);
   const [v, setV] = useState<ChallengeValues>({
@@ -74,6 +86,7 @@ export function ChallengeForm({ initial, teams, today }: { initial?: Partial<Cha
     scoring: "total",
     open_squads: false,
     squads: [],
+    mature: false,
     ...initial,
   });
   const [squads, setSquads] = useState<SquadRow[]>(toRows(initial?.squads?.length ? initial.squads : PHONETIC.slice(0, 4).map((name) => ({ id: null, name }))));
@@ -272,6 +285,28 @@ export function ChallengeForm({ initial, teams, today }: { initial?: Partial<Cha
               <p className="hint">Team members can always see and join it, even when it&apos;s private.</p>
             </Field>
           )}
+          <div>
+            <div className="label">Content</div>
+            {canMature ? (
+              <label className={cx("flex cursor-pointer items-start gap-3 rounded-md border p-3", v.mature ? "border-ink ring-1 ring-ink" : "border-line-strong hover:border-ink")}>
+                <input type="checkbox" name="mature" checked={v.mature} onChange={(e) => set("mature", e.target.checked)} className="mt-0.5 accent-[var(--ink)]" />
+                <span>
+                  <span className="block text-sm font-bold">Not family-friendly</span>
+                  <span className="block text-xs text-muted">
+                    Strong language or mature themes. It gets a Mature tag, and only people who&apos;ve turned on mature challenges in their settings can see it.
+                  </span>
+                </span>
+              </label>
+            ) : (
+              <p className="rounded-md border border-line-strong p-3 text-sm text-muted">
+                <b className="text-ink">Family-friendly.</b> Every challenge is family-friendly unless you&apos;ve turned on{" "}
+                <a href="/settings#content" className="link text-ink">
+                  Show challenges that aren&apos;t family-friendly
+                </a>{" "}
+                in your settings.
+              </p>
+            )}
+          </div>
           <Field label="One-tap buttons" htmlFor="quick_adds">
             <input id="quick_adds" name="quick_adds" className="input tnum" value={v.quick_adds} onChange={(e) => set("quick_adds", e.target.value)} placeholder="10, 25, 50" />
             <p className="hint">The amounts people can log with one tap. Up to 6, separated by commas.</p>

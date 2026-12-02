@@ -68,6 +68,12 @@ export function ChallengeCardView({ c, today }: { c: Card; today: string }) {
             <span>Private</span>
           </>
         )}
+        {!c.family_friendly && (
+          <>
+            <span>·</span>
+            <span className="font-semibold text-bad">Mature</span>
+          </>
+        )}
       </div>
     </Link>
   );
