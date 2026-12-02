@@ -11,12 +11,15 @@ export function ReactionBar({
   reactions,
   canReact,
   you,
+  inline,
 }: {
   kind: "entry" | "message";
   targetId: number;
   reactions: ReactionSummary[];
   canReact: boolean;
   you?: string;
+  /** Sit on the same line as other small text instead of on its own row. */
+  inline?: boolean;
 }) {
   const [, start] = useTransition();
   const [open, setOpen] = useState(false);
@@ -48,7 +51,7 @@ export function ReactionBar({
 
   if (!state.length && !canReact) return null;
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+    <div className={inline ? "inline-flex flex-wrap items-center gap-1 align-middle" : "mt-1.5 flex flex-wrap items-center gap-1"}>
       {state.map((r) => (
         <button
           key={r.emoji}

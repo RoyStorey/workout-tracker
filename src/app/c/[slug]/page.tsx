@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
-import { getCurrentUser, getToday } from "@/lib/auth";
+import { getCurrentUser, getTimeZone, getToday } from "@/lib/auth";
 import {
   canViewChallenge,
   matureBlocked,
@@ -656,6 +656,8 @@ export default async function ChallengePage({ params, searchParams }: Props) {
             isOrganizer={canManage}
             joinHint={user ? "Join the challenge to chat and react." : "Log in and join to chat and react."}
             streaks={Object.fromEntries([...streakMap].map(([id, st]) => [id, st.current]))}
+            avgSet={Object.fromEntries(personal.map((p) => [p.user.id, p.stats.avgSet]))}
+            tz={await getTimeZone()}
           />
 
           {teamsMode && mySquad && enterable.length > 0 && (
